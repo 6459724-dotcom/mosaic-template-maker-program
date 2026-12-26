@@ -13,7 +13,7 @@ DOTS_PER_CM = DPI / 2.54
 MAX_DOTS = 100_000_000   # більший малюнок одним файлом не зберігаємо: забракне пам'яті
 
 
-def outlines(figure_map, palette, scale, rough=2.0):
+def outlines(figure_map, palette, scale):
     """Список фігур: (контури в сантиметрах, колір)."""
     zoom, result = 4, []
     for i in np.unique(figure_map):
@@ -28,7 +28,7 @@ def outlines(figure_map, palette, scale, rough=2.0):
         lines, _ = cv2.findContours(np.pad(mask, 1), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
         shapes = []
         for line in lines:
-            line = cv2.approxPolyDP(line, zoom * rough, True)[:, 0]   # згладжує сходинки
+            line = cv2.approxPolyDP(line, zoom * 2.0, True)[:, 0]   # згладжує сходинки
             if len(line) >= 3:
                 shapes.append(((line - 0.5) / zoom + (x, y)) / scale)
         if shapes:
@@ -40,10 +40,10 @@ def dots(cm):
     return round(cm * DOTS_PER_CM)
 
 
-def draw_area(figures, left, top, width, height, grout=GROUT_COLOR):
+def draw_area(figures, left, top, width, height):
     """Малює прямокутник ділянки (усе в сантиметрах) у натуральну величину."""
     picture = np.empty((dots(height), dots(width), 3), np.uint8)
-    picture[:] = grout
+    picture[:] = GROUT_COLOR
     for shapes, color in figures:
         points = np.concatenate(shapes)
         if (points.max(0) < (left, top)).any() or (points.min(0) > (left + width, top + height)).any():
