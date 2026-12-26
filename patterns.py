@@ -83,7 +83,34 @@ def stripes(u, v, piece, item):
     return waves(u, v, piece, {**item, "bend": 0, "slant": 0})
 
 
-PATTERNS = {"cells": cells, "rays": rays, "scales": scales, "waves": waves, "stripes": stripes}
+def feathers(u, v, piece, item):
+    """Видовжені шматки, що течуть уздовж лінії spine: груди птаха, шерсть, вода навколо предмета."""
+    spine = np.array(item["spine"], float)
+    ends = np.linspace(0, len(spine) - 1, 160)
+    line = np.column_stack([np.interp(ends, range(len(spine)), spine[:, k]) for k in (0, 1)])
+    for _ in range(12):      # округлюємо злами лінії
+        line[1:-1] = (line[:-2] + 2 * line[1:-1] + line[2:]) / 4
+    way = np.gradient(line, axis=0)
+    way /= np.linalg.norm(way, axis=1)[:, None]
+    passed = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    near = nearest(np.column_stack([u, v]).astype(np.float32), line.astype(np.float32))
+    du, dv = u - line[near, 0], v - line[near, 1]
+    along = passed[near] + du * way[near, 0] + dv * way[near, 1]
+    across = -du * way[near, 1] + dv * way[near, 0]
+    # центри шматків у шаховому порядку, трохи зсунуті, щоб не було механічно
+    long = piece * item.get("stretch", 2.0)
+    rng = np.random.default_rng(item.get("seed", 2))
+    rows = np.arange(math.floor(along.min() / (long / 2)) - 1, math.ceil(along.max() / (long / 2)) + 2)
+    cols = np.arange(math.floor(across.min() / piece) - 1, math.ceil(across.max() / piece) + 2)
+    seeds = np.array([(i * long / 2, (j + (i % 2) / 2) * piece) for i in rows for j in cols])
+    seeds += rng.uniform(-1, 1, seeds.shape) * (long * .05, piece * .06)
+    ratio = piece / long * 1.12
+    label = nearest(np.column_stack([along * ratio, across]).astype(np.float32),
+                    (seeds * (ratio, 1)).astype(np.float32))
+    return label, label // len(cols)
+
+
+PATTERNS = {"feathers": feathers, "cells": cells, "rays": rays, "scales": scales, "waves": waves, "stripes": stripes}
 
 
 def split_area(mask, item, x, y, size, angle, flip, piece_dots):

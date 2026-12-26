@@ -99,6 +99,38 @@ def berries(item, x, y, size, gap, rng):
         yield pebble(px, py, r, rng), color
 
 
+def plumes(item):
+    """Віяло довгих пер, стебел чи пасом. Видає (точки, номер кольору) в координатах предмета."""
+    a, b = np.array(item["from"], float), np.array(item["to"], float)
+    n, split, bend = item["count"], item.get("split", 1), np.atleast_1d(item.get("bend", 0)).astype(float)
+    order = range(n) if not item.get("reverse") else range(n - 1, -1, -1)
+    for i in order:
+        k = i / (n - 1) if n > 1 else .5
+        spots = np.linspace(0, 1, len(a)), np.linspace(0, 1, len(b))
+        start = np.array([np.interp(k, spots[0], a[:, c]) for c in (0, 1)])
+        end = np.array([np.interp(k, spots[1], b[:, c]) for c in (0, 1)])
+        side = np.array([-(end - start)[1], (end - start)[0]])
+        middle = (start + end) / 2 + side * np.interp(k, np.linspace(0, 1, len(bend)), bend)
+        t = np.linspace(0, 1, 61)[:, None]
+        line = (1 - t) ** 2 * start + 2 * t * (1 - t) * middle + t ** 2 * end
+        way = np.gradient(line, axis=0)
+        normal = np.column_stack([-way[:, 1], way[:, 0]]) / np.linalg.norm(way, axis=1)[:, None]
+        q = t[:, 0]
+        root = item.get("root", .45)
+        half = item["width"] / 2 * np.where(q < .62, root + (1 - root) * np.sin(q / .62 * math.pi / 2),
+                                            np.maximum(0, np.cos((q - .62) / .38 * math.pi / 2)) ** .8)
+        cuts = np.linspace(0, 60, split + 1).astype(int)
+        for part in range(split):
+            lo, hi = cuts[part], cuts[part + 1]
+            left = line[lo:hi + 1] + normal[lo:hi + 1] * half[lo:hi + 1, None]
+            right = line[lo:hi + 1] - normal[lo:hi + 1] * half[lo:hi + 1, None]
+            if part < split - 1:        # кінець шматка гострий, як у листка
+                tip = line[min(60, hi + 4)][None]
+                yield np.concatenate([left, tip, right[::-1]]), (i, part)
+            else:
+                yield np.concatenate([left, right[::-1]]), (i, part)
+
+
 KINDS = {"flower": flower, "branch": branch, "berries": berries}
 
 
@@ -143,7 +175,16 @@ def figures_from_description(path, width, height, scale):
         busy[cv2.dilate(mask.astype(np.uint8), brush) > 0] = 1
 
     def place(item, x, y, unit, angle, flip):
-        """Предмет, заданий контуром: shape - один шматок, area - поділений на шматки."""
+        """Предмет, заданий контуром: shape - один шматок, area - поділений на шматки,
+        plumes - віяло довгих пер."""
+        if item["type"] == "plumes":
+            colors = item["color"]
+            for points, (number, part) in plumes(item):
+                color = colors[part % len(colors)] if isinstance(colors, list) else colors
+                if isinstance(color, list):
+                    color = color[number % len(color)]
+                put(turn(points * (-1 if flip else 1, 1) * unit, x, y, angle), color, item.get("keep", .3))
+            return
         points = outline(item) * (-1 if flip else 1, 1)
         flat = np.zeros((height, width), np.uint8)
         cv2.fillPoly(flat, [np.round(turn(points * unit, x, y, angle)).astype(np.int32)], 1)
@@ -184,7 +225,7 @@ def figures_from_description(path, width, height, scale):
 
     # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
     # щоб листки збиралися в групи, а не рябіли.
-    colors = fill
+    colors, flow = fill, scene.get("flow")
     leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
              if i["type"] == "branch" and i.get("color") in colors]
     smallest = max(gap, .33 * scale)
@@ -208,8 +249,13 @@ def figures_from_description(path, width, height, scale):
                 total = np.count_nonzero(flat)
                 free = np.count_nonzero(flat & (1 - busy[y0:y1, x0:x1]))
                 # хочемо якнайбільший листок, але щоб він майже весь поміщався
-                if free > .8 * total and free * (free / total) ** 3 > best_score:
-                    best, best_score = points, free * (free / total) ** 3
+                score = free * (free / total) ** 3
+                if flow:        # листки охочіше лягають уздовж спільного руху
+                    cx, cy = flow["center"][0] * width, flow["center"][1] * height
+                    course = math.atan2(y - cy, x - cx) + math.radians(flow.get("angle", 90))
+                    score *= .35 + .65 * math.cos(angle - course) ** 2
+                if free > .8 * total and score > best_score:
+                    best, best_score = points, score
         if best is not None:
             near = min(leafy, key=lambda p: math.hypot(p[0] - x, p[1] - y))[2] if leafy else colors[0]
             put(best, near if rng.random() < .7 else rng.choice(colors), .6)
