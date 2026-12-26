@@ -95,6 +95,26 @@ def flower(item, x, y, size, gap, rng):
         yield turn(outline, x, y, turn_by + i * step), color
 
 
+def cone(item, x, y, size, gap, rng):
+    """Квітка збоку: серединка куполом, пелюстки віялом донизу. x, y - середина низу купола."""
+    wide, n = item["size"] * size, item.get("petals", 7)
+    turn_by, r = math.radians(item.get("angle", 0)), wide / 2
+    dome = r * item.get("heart", .44)
+    hat = [(dome * math.cos(a), -dome * .85 * math.sin(a)) for a in np.linspace(0, math.pi, 7)]
+    yield turn(hat, x, y, turn_by), item.get("center", "вохра")
+    spread = math.radians(item.get("spread", 150))
+    step = spread / (n - 1)
+    for i in range(n):
+        a = math.pi / 2 - spread / 2 + i * step
+        # пелюстки виходять з низу купола, а не з однієї точки
+        px, py = dome * .80 * math.cos(a), gap + dome * .22 * math.sin(a)
+        long = (r - dome * .5) * (1 + .22 * math.sin(a)) * rng.uniform(.95, 1.04)
+        fat = min(2 * (long * .62 + dome * .5) * math.tan(step / 2) - gap, long * .42)
+        petal = [(0, fat * .22), (long * .55, fat * .5), (long * .88, fat * .38), (long, 0),
+                 (long * .88, -fat * .38), (long * .55, -fat * .5), (0, -fat * .22)]
+        yield turn(turn(petal, px, py, a), x, y, turn_by), item.get("color", "білий")
+
+
 def branch(item, x, y, size, gap, rng):
     """Гілка: листки попарно вздовж лінії і один на кінці."""
     length, pairs = item["size"] * size, item.get("pairs", 5)
@@ -204,7 +224,7 @@ def single(item, x, y, size, gap, rng):
     yield lance(x, y, long, long * item.get("wide", .27), math.radians(item.get("angle", 0)), rng), item["color"]
 
 
-KINDS = {"spike": spike, "leaf": single, "sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
+KINDS = {"cone": cone, "spike": spike, "leaf": single, "sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
 
 
 def figures_from_description(path, width, height, scale):
@@ -286,10 +306,57 @@ def figures_from_description(path, width, height, scale):
                 detail["piece"] = detail["piece"] * item["size"]
             place(detail, x, y, item["size"] * size, math.radians(item.get("angle", 0)), item.get("flip", False))
 
+    # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
+    # щоб листки збиралися в групи, а не рябіли.
+    def leafage(colors, smallest, below=0, upright=False):
+        """below - від якої висоти (0..1) класти листки, upright - лише сторч, як трава."""
+        flow = scene.get("flow")
+        blade = lance if scene.get("leaf") == "lance" else leaf
+        leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
+                 if i["type"] in ("branch", "sprig") and i.get("color") in colors]
+        for _ in range(3000):
+            depth = cv2.distanceTransform(np.pad(1 - busy, 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
+            depth[:int(below * height)] = 0
+            _, r, _, (x, y) = cv2.minMaxLoc(depth)
+            if r < smallest:
+                break
+            best, best_score = None, 0
+            for stretch in (4.2, 3.2, 2.4):
+                half, wide = min(r * stretch, size * .11), min(r * 2, size * .075)
+                for angle in np.arange(0, math.pi, math.pi / 12):
+                    points = blade(x - half * math.cos(angle), y - half * math.sin(angle),
+                                  2 * half, wide, angle)
+                    # рахуємо лише у віконці навколо листка - так набагато швидше
+                    corner = np.maximum(np.round(points).astype(np.int32), 0)
+                    x0, y0 = corner.min(0)
+                    x1, y1 = np.minimum(corner.max(0) + 1, (width, height))
+                    flat = np.zeros((y1 - y0, x1 - x0), np.uint8)
+                    cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1, offset=(-int(x0), -int(y0)))
+                    total = np.count_nonzero(flat)
+                    free = np.count_nonzero(flat & (1 - busy[y0:y1, x0:x1]))
+                    # хочемо якнайбільший листок, але щоб він майже весь поміщався
+                    score = free * (free / total) ** 3
+                    if upright:
+                        score *= .1 + .9 * math.sin(angle) ** 4
+                    if flow:        # листки охочіше лягають уздовж спільного руху
+                        cx, cy = flow["center"][0] * width, flow["center"][1] * height
+                        course = math.atan2(y - cy, x - cx) + math.radians(flow.get("angle", 90))
+                        score *= .35 + .65 * math.cos(angle - course) ** 2
+                    if free > .8 * total and score > best_score:
+                        best, best_score = points, score
+            if best is not None:
+                near = min(leafy, key=lambda p: math.hypot(p[0] - x, p[1] - y))[2] if leafy else \
+                    rng.choice(colors) if upright else colors[0]
+                put(best, near if rng.random() < .7 else rng.choice(colors), .6)
+            cv2.circle(busy, (x, y), max(1, int(r * .5)), 1, -1)
+
     # Тло візерунком: хвилі, ряди, неправильні шматки
     fill = scene.get("fill", ["м'ятний", "сіро-блакитний", "зелений"])
     if isinstance(fill, dict):
         piece = max(fill.get("piece", .07) * size, 1.0 * scale)
+        ground = fill.get("leaves")   # лужок під небом: нижче лінії below - листя, вище - візерунок
+        if ground:
+            leafage(ground["color"], max(gap, ground.get("min", .4) * scale), ground["below"], True)
         free = result == 0
         if "around" in fill:     # around (см): тло не лізе у вузькі щілини між пелюстками
             space = cv2.distanceTransform(free.astype(np.uint8), cv2.DIST_L2, 5)
@@ -298,54 +365,21 @@ def figures_from_description(path, width, height, scale):
             wide = 2 * round(fill["around"] * scale / 2) + 1
             tool = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))
             free = cv2.morphologyEx((result == 0).astype(np.uint8), cv2.MORPH_OPEN, tool) > 0
+        if ground:
+            free[int(ground["below"] * height):] = False
         for part, tone in split_area(free, fill, 0, 0, size, 0, False, piece):
             if "around" in fill and part.sum() < 1.3 * scale ** 2:
                 continue             # крихти тла лишаємо під затирку
+            if ground and cv2.distanceTransform(np.pad(part.astype(np.uint8), 1), cv2.DIST_L2, 5).max() < .55 * scale:
+                continue             # надто вузьке, щоб відколоти
             take(part, fill["color"][tone % len(fill["color"])])
         result, old = fit_together(result, reach=gap, gap=round(gap),
                                    min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0016,
                                    keep_parts="around" in fill)
         return result, [palette[i] for i in old], [names[i] for i in old]
 
-    # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
-    # щоб листки збиралися в групи, а не рябіли.
-    colors, flow = fill, scene.get("flow")
-    blade = lance if scene.get("leaf") == "lance" else leaf
-    leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
-             if i["type"] in ("branch", "sprig") and i.get("color") in colors]
     # fill_min - найменший проміжок (см), який ще варто закривати листком
-    smallest = max(gap, scene.get("fill_min", .33) * scale)
-    for _ in range(3000):
-        depth = cv2.distanceTransform(np.pad(1 - busy, 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
-        _, r, _, (x, y) = cv2.minMaxLoc(depth)
-        if r < smallest:
-            break
-        best, best_score = None, 0
-        for stretch in (4.2, 3.2, 2.4):
-            half, wide = min(r * stretch, size * .11), min(r * 2, size * .075)
-            for angle in np.arange(0, math.pi, math.pi / 12):
-                points = blade(x - half * math.cos(angle), y - half * math.sin(angle),
-                              2 * half, wide, angle)
-                # рахуємо лише у віконці навколо листка - так набагато швидше
-                corner = np.maximum(np.round(points).astype(np.int32), 0)
-                x0, y0 = corner.min(0)
-                x1, y1 = np.minimum(corner.max(0) + 1, (width, height))
-                flat = np.zeros((y1 - y0, x1 - x0), np.uint8)
-                cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1, offset=(-int(x0), -int(y0)))
-                total = np.count_nonzero(flat)
-                free = np.count_nonzero(flat & (1 - busy[y0:y1, x0:x1]))
-                # хочемо якнайбільший листок, але щоб він майже весь поміщався
-                score = free * (free / total) ** 3
-                if flow:        # листки охочіше лягають уздовж спільного руху
-                    cx, cy = flow["center"][0] * width, flow["center"][1] * height
-                    course = math.atan2(y - cy, x - cx) + math.radians(flow.get("angle", 90))
-                    score *= .35 + .65 * math.cos(angle - course) ** 2
-                if free > .8 * total and score > best_score:
-                    best, best_score = points, score
-        if best is not None:
-            near = min(leafy, key=lambda p: math.hypot(p[0] - x, p[1] - y))[2] if leafy else colors[0]
-            put(best, near if rng.random() < .7 else rng.choice(colors), .6)
-        cv2.circle(busy, (x, y), max(1, int(r * .5)), 1, -1)
+    leafage(fill, max(gap, scene.get("fill_min", .33) * scale))
 
     # Підганяємо фігури одна до одної, щоб лишився тільки вузький шов
     result, old = fit_together(result, reach=max(gap * 1.5, size * scene.get("reach", .008)), gap=round(gap),
