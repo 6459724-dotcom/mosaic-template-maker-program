@@ -1,14 +1,18 @@
-"""Шаблон мозаїки. Готові етапи 2 (квадрат) і 3 (контури шматків).
+"""Шаблон мозаїки. Готові етапи 2 (обрізання) і 3 (фігури та шви).
 
-Запуск: python mosaic.py romashky.jpg
+Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
+За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
 """
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from pieces import draw, make_pieces
+from figures import SMALL_CM, TILE_CM, canvas, draw, measure
+from from_description import figures_from_description
+from from_image import figures_from_image
 
 OUTPUT_DIR = Path("output")
 
@@ -22,37 +26,58 @@ def open_image(path):
     return Image.alpha_composite(background, img).convert("RGB")
 
 
-def crop_to_square(img):
-    """Вирізає найбільший квадрат із середини."""
-    side = min(img.size)
-    left = (img.width - side) // 2
-    top = (img.height - side) // 2
-    return img.crop((left, top, left + side, top + side))
+def crop_to_shape(img, width, height):
+    """Вирізає із середини найбільший шматок із пропорціями ділянки."""
+    w = min(img.width, round(img.height * width / height))
+    h = min(img.height, round(img.width * height / width))
+    left, top = (img.width - w) // 2, (img.height - h) // 2
+    return img.crop((left, top, left + w, top + h))
+
+
+def read_size(words):
+    try:
+        sizes = [float(w.replace(",", ".")) for w in words]
+    except ValueError:
+        sizes = []
+    if len(sizes) not in (1, 2) or not all(5 <= s <= 500 for s in sizes):
+        sys.exit("Напиши так: python mosaic.py romashky.jpg 30  або  python mosaic.py romashky.jpg 60 40\n"
+                 "Розмір - у сантиметрах, від 5 до 500.")
+    return sizes[0], sizes[-1]
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("Напиши так: python mosaic.py romashky.jpg")
+    width_cm, height_cm = read_size(sys.argv[2:])
     path = Path(sys.argv[1])
     if not path.is_file():
         sys.exit(f"Не знайшов файл: {path}")
-    try:
-        img = open_image(path)
-    except OSError:
-        sys.exit(f"Не вдалося відкрити {path}. Потрібна картинка JPG або PNG.")
-
-    square = crop_to_square(img)
+    width, height, scale = canvas(width_cm, height_cm)
     OUTPUT_DIR.mkdir(exist_ok=True)
-    result = OUTPUT_DIR / "2_square.png"
-    square.save(result)
-    print(f"Було:  {img.width} x {img.height} точок")
-    print(f"Стало: {square.width} x {square.height} точок")
-    print(f"Збережено: {result}")
 
-    pieces, colors, palette = make_pieces(np.array(square))
-    result = OUTPUT_DIR / "3_contours.png"
-    Image.fromarray(draw(pieces, colors, palette)).save(result)
-    print(f"Шматків: {len(np.unique(pieces))}, кольорів: {len(palette)}")
+    if path.suffix.lower() == ".json":
+        try:
+            figure_map, palette = figures_from_description(path, width, height, scale)
+        except (ValueError, KeyError) as error:
+            sys.exit(f"Помилка в описі {path}: {error}")
+    else:
+        try:
+            img = open_image(path)
+        except OSError:
+            sys.exit(f"Не вдалося відкрити {path}. Потрібна картинка JPG або PNG.")
+        img = crop_to_shape(img, width_cm, height_cm)
+        img.save(OUTPUT_DIR / "2_crop.png")
+        smaller = img.width > width
+        rgb = cv2.resize(np.array(img), (width, height),
+                         interpolation=cv2.INTER_AREA if smaller else cv2.INTER_CUBIC)
+        figure_map, palette = figures_from_image(rgb, scale)
+
+    result = OUTPUT_DIR / "3_figures.png"
+    Image.fromarray(draw(figure_map, palette)).save(result)
+    sizes = measure(figure_map, scale)
+    big = [s for s in sizes if s[1] > TILE_CM]
+    small = [s for s in sizes if s[2] < SMALL_CM]
+    print(f"Ділянка: {width_cm:g} x {height_cm:g} см, фігур: {len(sizes)}")
+    print(f"Більші за плитку {TILE_CM} см: {len(big)}")
+    print(f"Дуже дрібні, вужчі за {SMALL_CM} см: {len(small)}")
     print(f"Збережено: {result}")
 
 
