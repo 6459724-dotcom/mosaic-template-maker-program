@@ -10,7 +10,7 @@ import math
 import cv2
 import numpy as np
 
-from figures import GROUT_CM
+from figures import GROUT_CM, LONG_SIDE, fit_together
 
 COLORS = {
     "білий": (243, 241, 236), "жовтий": (240, 200, 70), "вохра": (222, 170, 95),
@@ -61,8 +61,8 @@ def flower(item, x, y, size, gap, rng):
         a = max(1, 2 * start * math.tan(step / 2) - gap)
         b = max(1, 2 * r * .78 * math.tan(step / 2) - gap)
         b = min(b, r * .42)
-        outline = [(start, a / 2), (r * .74, b / 2), (length * .92, b * .3), (length, 0),
-                   (length * .92, -b * .3), (r * .74, -b / 2), (start, -a / 2)]
+        outline = [(start, a / 2), (r * .7, b / 2), (length * .9, b * .27), (length, 0),
+                   (length * .9, -b * .27), (r * .7, -b / 2), (start, -a / 2)]
         yield turn(outline, x, y, turn_by + i * step), color
 
 
@@ -84,11 +84,13 @@ def branch(item, x, y, size, gap, rng):
 
 
 def berries(item, x, y, size, gap, rng):
-    """Купка круглих камінців."""
-    r, color = item.get("size", .03) * size / 2, item.get("color", "білий")
-    for i in range(item.get("count", 7)):
-        a, d = i * 2.4, (2 * r + gap) * .62 * math.sqrt(i)
-        yield pebble(x + d * math.cos(a), y + d * math.sin(a), r, rng), color
+    """Щільна купка камінців, витягнута вздовж кута angle. Лише там, де вона є в описі."""
+    r, color = item.get("size", .04) * size / 2, item.get("color", "білий")
+    step = 2 * r + gap
+    spots = [((i + (j % 2) / 2) * step, j * step * .87) for i in range(-6, 7) for j in range(-6, 7)]
+    spots.sort(key=lambda p: math.hypot(p[0] / 1.7, p[1]))
+    for px, py in turn(spots[:item.get("count", 7)], x, y, math.radians(item.get("angle", 0))):
+        yield pebble(px, py, r, rng), color
 
 
 KINDS = {"flower": flower, "branch": branch, "berries": berries}
@@ -130,30 +132,36 @@ def figures_from_description(path, width, height, scale):
         for points, color in shapes:
             put(points, color, keep=.45)
 
-    # Порожні місця заповнюємо листочками, а найменші - камінцями
-    fill = scene.get("fill", {})
-    leaves = fill.get("leaves", ["м'ятний", "сіро-блакитний"])
-    stones = fill.get("stones", ["білий"])
-    smallest = max(gap * 1.6, .37 * scale)
-    space = np.pad(1 - busy, 1)
+    # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
+    # щоб листки збиралися в групи, а не рябіли.
+    colors = scene.get("fill", ["м'ятний", "сіро-блакитний", "зелений"])
+    leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
+             if i["type"] == "branch" and i.get("color") in colors]
+    smallest = max(gap, .33 * scale)
     for _ in range(3000):
-        depth = cv2.distanceTransform(space, cv2.DIST_L2, 5)[1:-1, 1:-1]
+        depth = cv2.distanceTransform(np.pad(1 - busy, 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
         _, r, _, (x, y) = cv2.minMaxLoc(depth)
         if r < smallest:
             break
-        best, best_area = None, 0
-        for angle in np.arange(0, math.pi, math.pi / 12):
-            half = min(r * 2.6, size * .09)
-            wide = min(r * 1.9, size * .07)
-            points = leaf(x - half * math.cos(angle), y - half * math.sin(angle), 2 * half, wide, angle)
-            flat = np.zeros((height, width), np.uint8)
-            cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1)
-            area = np.count_nonzero(flat & (1 - busy)) / max(1, np.count_nonzero(flat))
-            if area > best_area:
-                best, best_area = points, area
-        placed = r > smallest * 1.5 and best_area > .8 and put(best, rng.choice(leaves), .7)
-        if not placed:
-            put(pebble(x, y, min(r, size * .03), rng), rng.choice(stones), .3)
-        busy[y, x] = 1
-        space = np.pad(1 - busy, 1)
-    return result, palette
+        best, best_score = None, 0
+        for stretch in (4.2, 3.2, 2.4):
+            half, wide = min(r * stretch, size * .11), min(r * 2, size * .075)
+            for angle in np.arange(0, math.pi, math.pi / 12):
+                points = leaf(x - half * math.cos(angle), y - half * math.sin(angle),
+                              2 * half, wide, angle)
+                flat = np.zeros((height, width), np.uint8)
+                cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1)
+                total = np.count_nonzero(flat)
+                free = np.count_nonzero(flat & (1 - busy))
+                # хочемо якнайбільший листок, але щоб він майже весь поміщався
+                if free > .8 * total and free * (free / total) ** 3 > best_score:
+                    best, best_score = points, free * (free / total) ** 3
+        if best is not None:
+            near = min(leafy, key=lambda p: math.hypot(p[0] - x, p[1] - y))[2] if leafy else colors[0]
+            put(best, near if rng.random() < .7 else rng.choice(colors), .6)
+        cv2.circle(busy, (x, y), max(1, int(r * .5)), 1, -1)
+
+    # Підганяємо фігури одна до одної, щоб лишився тільки вузький шов
+    result, old = fit_together(result, reach=max(gap * 1.5, size * .008), gap=round(gap),
+                               min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0022)
+    return result, [palette[i] for i in old]

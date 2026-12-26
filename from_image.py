@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from figures import GROUT_CM, straighten
+from figures import GROUT_CM, fit_together
 from pieces import fill_gaps
 
 
@@ -58,33 +58,11 @@ def figures_from_image(rgb, scale):
     min_area = rgb.shape[0] * rgb.shape[1] * 0.00006
     found = separate(~find_seams(rgb), min_area)
 
-    # Повертаємо фігурам краї, які забрав шов, але не далі кількох точок
-    reach = max(rgb.shape) * 0.004
-    away = cv2.distanceTransform((found == 0).astype(np.uint8), cv2.DIST_L2, 5)
-    grown = fill_gaps(found, found > 0)
-    grown[away > reach] = 0
-
-    # Вирізаємо між сусідами рівний шов потрібної ширини
-    edge = np.zeros(grown.shape, np.uint8)
-    edge[:, 1:] |= (grown[:, 1:] != grown[:, :-1])
-    edge[1:, :] |= (grown[1:, :] != grown[:-1, :])
-    gap = max(3, round(GROUT_CM * scale))
+    long_side = max(rgb.shape)
     # на дрібному зображенні широкий шов з'їв би фігури
-    gap = min(gap, round(max(rgb.shape) * 0.004))
-    grown[cv2.dilate(edge, np.ones((gap, gap), np.uint8)) > 0] = 0
-
-    result, palette = np.zeros(grown.shape, np.int32), [(0, 0, 0)]
-    for i in np.unique(grown)[1:]:
-        mask = grown == i
-        if mask.sum() < min_area * 0.6:
-            continue
-        shape = straighten(mask, tolerance=max(rgb.shape) * 0.0016)
-        if shape is None:
-            continue
-        flat = np.zeros(grown.shape, np.uint8)
-        cv2.fillPoly(flat, [shape], 1)
-        flat[(grown != i) & (grown != 0)] = 0   # не залазимо на сусідів
-        flat[result > 0] = 0
-        result[flat > 0] = len(palette)
-        palette.append(tuple(np.median(rgb[mask], axis=0)))
+    gap = min(max(3, round(GROUT_CM * scale)), round(long_side * 0.004))
+    result, old = fit_together(found, long_side * 0.004, gap, min_area * 0.6, long_side * 0.0016)
+    palette = [(0, 0, 0)]
+    for i in old[1:]:
+        palette.append(tuple(np.median(rgb[found == i], axis=0)))
     return result, palette

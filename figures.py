@@ -5,6 +5,8 @@
 import cv2
 import numpy as np
 
+from pieces import fill_gaps
+
 LONG_SIDE = 1600       # довша сторона робочого малюнка, у точках
 GROUT_CM = 0.2         # ширина шва, см
 GROUT_COLOR = (0, 0, 0)
@@ -27,6 +29,36 @@ def straighten(mask, tolerance):
         return None
     shape = cv2.approxPolyDP(max(lines, key=cv2.contourArea), tolerance, True)
     return shape - 6 if len(shape) >= 3 else None
+
+
+def fit_together(found, reach, gap, min_area, tolerance):
+    """Щільна укладка: фігури ростуть назустріч одна одній (не далі reach),
+    між ними лишається рівний шов gap, краї стають прямими.
+    Повертає нову карту і список старих номерів: old[новий номер] = старий."""
+    away = cv2.distanceTransform((found == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    grown = fill_gaps(found, found > 0)
+    grown[away > reach] = 0
+
+    edge = np.zeros(grown.shape, np.uint8)
+    edge[:, 1:] |= (grown[:, 1:] != grown[:, :-1])
+    edge[1:, :] |= (grown[1:, :] != grown[:-1, :])
+    grown[cv2.dilate(edge, np.ones((gap, gap), np.uint8)) > 0] = 0
+
+    result, old = np.zeros(grown.shape, np.int32), [0]
+    for i in np.unique(grown):
+        mask = grown == i
+        if i == 0 or mask.sum() < min_area:
+            continue
+        shape = straighten(mask, tolerance)
+        if shape is None:
+            continue
+        flat = np.zeros(grown.shape, np.uint8)
+        cv2.fillPoly(flat, [shape], 1)
+        flat[(grown != i) & (grown != 0)] = 0   # не залазимо на сусідів
+        flat[result > 0] = 0
+        result[flat > 0] = len(old)
+        old.append(int(i))
+    return result, old
 
 
 def measure(figure_map, scale):
