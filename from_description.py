@@ -35,6 +35,14 @@ def leaf(x, y, length, width, angle):
     return turn([(a * length, b * width) for a, b in outline], x, y, angle)
 
 
+def lance(x, y, length, width, angle, rng=None):
+    """Гострий листок, як відколотий кусачками: шість-вісім прямих країв."""
+    outline = np.array([(0, 0), (.22, .33), (.46, .5), (.74, .33), (1, 0), (.76, -.30), (.48, -.5), (.2, -.33)])
+    if rng is not None:
+        outline = outline + rng.uniform(-.025, .025, outline.shape)
+    return turn([(a * length, b * width) for a, b in outline], x, y, angle)
+
+
 def pebble(x, y, r, rng, sides=7):
     start = rng.uniform(0, 6.28)
     return np.array([(x + r * math.cos(start + 6.283 * i / sides) * rng.uniform(.92, 1),
@@ -60,6 +68,13 @@ def flower(item, x, y, size, gap, rng):
     turn_by = math.radians(item.get("angle", 0))
     for i in range(n):
         length = r * rng.uniform(.93, 1)
+        if item.get("petal") == "lance":     # вузька гостра пелюстка, кінчики не торкаються
+            wide = min(2 * r * .60 * math.tan(step / 2) - gap, r * .34)
+            start, tail = heart + gap, max(gap, wide * .36)
+            outline = [(start, tail / 2), (r * .60, wide / 2), (r * .84, wide * .36), (length, wide * .06),
+                       (r * .86, -wide * .32), (r * .62, -wide / 2), (start, -tail / 2)]
+            yield turn(outline, x, y, turn_by + i * step), color
+            continue
         start = heart + gap
         # ширина біля серединки і в найширшому місці, з відступом на шов
         a = max(1, 2 * start * math.tan(step / 2) - gap)
@@ -131,7 +146,27 @@ def plumes(item):
                 yield np.concatenate([left, right[::-1]]), (i, part)
 
 
-KINDS = {"flower": flower, "branch": branch, "berries": berries}
+def sprig(item, x, y, size, gap, rng):
+    """Гілочка: щільні пари гострих листків, від великих біля основи до малих на кінці."""
+    length, pairs = item["size"] * size, item.get("pairs", 3)
+    direction, bend = math.radians(item.get("angle", 0)), math.radians(item.get("bend", 0))
+    color, spread = item.get("color", "м'ятний"), math.radians(item.get("spread", 27))
+    weights = np.linspace(1.25, .75, pairs + 1)
+    steps = weights / weights.sum() * length * .78
+    for i in range(pairs):
+        step = steps[i]
+        for side in (1, -1):
+            ahead = step * (.28 if side < 0 else 0)      # листки трохи зсунуті, а не дзеркальні
+            ox = ahead * math.cos(direction) - math.sin(direction) * side * gap * .55
+            oy = ahead * math.sin(direction) + math.cos(direction) * side * gap * .55
+            long = step * item.get("long", 2.0) * rng.uniform(.93, 1.07)
+            yield lance(x + ox, y + oy, long, long * item.get("wide", .40), direction + side * spread, rng), color
+        x, y = x + step * math.cos(direction), y + step * math.sin(direction)
+        direction += bend / pairs
+    yield lance(x, y, steps[-1] * 2.1, steps[-1] * .85, direction, rng), color
+
+
+KINDS = {"sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
 
 
 def figures_from_description(path, width, height, scale):
@@ -226,8 +261,9 @@ def figures_from_description(path, width, height, scale):
     # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
     # щоб листки збиралися в групи, а не рябіли.
     colors, flow = fill, scene.get("flow")
+    blade = lance if scene.get("leaf") == "lance" else leaf
     leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
-             if i["type"] == "branch" and i.get("color") in colors]
+             if i["type"] in ("branch", "sprig") and i.get("color") in colors]
     # fill_min - найменший проміжок (см), який ще варто закривати листком
     smallest = max(gap, scene.get("fill_min", .33) * scale)
     for _ in range(3000):
@@ -239,7 +275,7 @@ def figures_from_description(path, width, height, scale):
         for stretch in (4.2, 3.2, 2.4):
             half, wide = min(r * stretch, size * .11), min(r * 2, size * .075)
             for angle in np.arange(0, math.pi, math.pi / 12):
-                points = leaf(x - half * math.cos(angle), y - half * math.sin(angle),
+                points = blade(x - half * math.cos(angle), y - half * math.sin(angle),
                               2 * half, wide, angle)
                 # рахуємо лише у віконці навколо листка - так набагато швидше
                 corner = np.maximum(np.round(points).astype(np.int32), 0)

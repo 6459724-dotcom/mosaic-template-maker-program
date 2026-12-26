@@ -1,0 +1,322 @@
+{
+ "опис": "Літні ромашки: великі білі квіти зрізані краєм, рожеві квіти, гілочки з гострих листків, дві купки ягід",
+ "seed": 11,
+ "leaf": "lance",
+ "items": [
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.0,
+   "y": 0.44,
+   "size": 0.66,
+   "petals": 15,
+   "color": "білий",
+   "center": "жовтий",
+   "heart": 0.24,
+   "angle": 6
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 1.0,
+   "y": 0.24,
+   "size": 0.56,
+   "petals": 14,
+   "color": "білий",
+   "center": "жовтий",
+   "heart": 0.24,
+   "angle": 4
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.74,
+   "y": 0.8,
+   "size": 0.46,
+   "petals": 14,
+   "color": "білий",
+   "center": "жовтий",
+   "heart": 0.24,
+   "angle": 0
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.4,
+   "y": 0.12,
+   "size": 0.38,
+   "petals": 13,
+   "color": "білий",
+   "center": "жовтий",
+   "heart": 0.24,
+   "angle": 10
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.17,
+   "y": 0.98,
+   "size": 0.42,
+   "petals": 14,
+   "color": "білий",
+   "center": "жовтий",
+   "heart": 0.24,
+   "angle": 0
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.62,
+   "y": 0.44,
+   "size": 0.25,
+   "petals": 10,
+   "color": "рожевий",
+   "center": "білий",
+   "heart": 0.17,
+   "angle": 0
+  },
+  {
+   "type": "flower",
+   "petal": "lance",
+   "x": 0.31,
+   "y": 0.72,
+   "size": 0.25,
+   "petals": 10,
+   "color": "рожевий",
+   "center": "білий",
+   "heart": 0.17,
+   "angle": 9
+  },
+  {
+   "type": "berries",
+   "x": 0.47,
+   "y": 0.745,
+   "size": 0.042,
+   "count": 8,
+   "angle": 20,
+   "color": "білий"
+  },
+  {
+   "type": "berries",
+   "x": 0.745,
+   "y": 0.165,
+   "size": 0.042,
+   "count": 7,
+   "angle": 75,
+   "color": "білий"
+  },
+  {
+   "type": "sprig",
+   "x": 0.44,
+   "y": 0.665,
+   "size": 0.21,
+   "angle": -30,
+   "color": "помаранчевий",
+   "pairs": 1
+  },
+  {
+   "type": "sprig",
+   "x": 0.8,
+   "y": 0.57,
+   "size": 0.21,
+   "angle": -70,
+   "color": "помаранчевий",
+   "pairs": 1
+  },
+  {
+   "type": "sprig",
+   "x": 0.27,
+   "y": 0.27,
+   "size": 0.19,
+   "angle": -95,
+   "color": "помаранчевий",
+   "pairs": 1
+  },
+  {
+   "type": "sprig",
+   "x": 0.93,
+   "y": 0.985,
+   "size": 0.22,
+   "angle": -70,
+   "color": "помаранчевий",
+   "pairs": 1
+  },
+  {
+   "type": "sprig",
+   "x": 0.24,
+   "y": 0.33,
+   "size": 0.52,
+   "angle": -20,
+   "color": "синій",
+   "pairs": 5,
+   "bend": 14
+  },
+  {
+   "type": "sprig",
+   "x": 0.34,
+   "y": 0.455,
+   "size": 0.36,
+   "angle": 4,
+   "color": "м'ятний",
+   "pairs": 3,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.3,
+   "y": 0.555,
+   "size": 0.46,
+   "angle": 24,
+   "color": "сіро-блакитний",
+   "pairs": 4,
+   "bend": 8
+  },
+  {
+   "type": "sprig",
+   "x": 0.73,
+   "y": 0.27,
+   "size": 0.3,
+   "angle": 172,
+   "color": "м'ятний",
+   "pairs": 3,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.8,
+   "y": 0.4,
+   "size": 0.36,
+   "angle": 118,
+   "color": "м'ятний",
+   "pairs": 3,
+   "bend": -10
+  },
+  {
+   "type": "sprig",
+   "x": 0.95,
+   "y": 0.48,
+   "size": 0.4,
+   "angle": 92,
+   "color": "сіро-блакитний",
+   "pairs": 4,
+   "bend": 10
+  },
+  {
+   "type": "sprig",
+   "x": 0.52,
+   "y": 0.8,
+   "size": 0.24,
+   "angle": 182,
+   "color": "м'ятний",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.62,
+   "y": 0.64,
+   "size": 0.24,
+   "angle": -118,
+   "color": "сіро-блакитний",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.4,
+   "y": 0.285,
+   "size": 0.26,
+   "angle": 120,
+   "color": "м'ятний",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.22,
+   "y": 0.13,
+   "size": 0.36,
+   "angle": 186,
+   "color": "темно-зелений",
+   "pairs": 3,
+   "bend": -12
+  },
+  {
+   "type": "sprig",
+   "x": 0.56,
+   "y": 0.1,
+   "size": 0.34,
+   "angle": -12,
+   "color": "м'ятний",
+   "pairs": 3,
+   "bend": 8
+  },
+  {
+   "type": "sprig",
+   "x": 0.2,
+   "y": 0.24,
+   "size": 0.24,
+   "angle": 205,
+   "color": "лайм",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.58,
+   "y": 0.2,
+   "size": 0.26,
+   "angle": 35,
+   "color": "лайм",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.1,
+   "y": 0.72,
+   "size": 0.3,
+   "angle": 75,
+   "color": "лайм",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.36,
+   "y": 0.97,
+   "size": 0.4,
+   "angle": -14,
+   "color": "темно-зелений",
+   "pairs": 4,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.94,
+   "y": 0.92,
+   "size": 0.26,
+   "angle": 40,
+   "color": "темно-зелений",
+   "pairs": 2,
+   "bend": 0
+  },
+  {
+   "type": "sprig",
+   "x": 0.02,
+   "y": 0.86,
+   "size": 0.26,
+   "angle": -75,
+   "color": "м'ятний",
+   "pairs": 2,
+   "bend": 0
+  }
+ ],
+ "fill": [
+  "м'ятний",
+  "сіро-блакитний",
+  "темно-зелений"
+ ],
+ "fill_min": 0.4,
+ "reach": 0.007
+}
