@@ -1,4 +1,5 @@
-"""Шаблон мозаїки. Готові етапи 2 (обрізання), 3 (фігури та шви) і 4 (натуральна величина).
+"""Шаблон мозаїки. Готові етапи 2 (обрізання), 3 (фігури та шви),
+4 (натуральна величина) і 5 (аркуші A4).
 
 Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
 За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
@@ -14,6 +15,7 @@ from figures import SMALL_CM, TILE_CM, canvas, draw, measure
 from from_description import figures_from_description
 from from_image import figures_from_image
 from full_size import DPI, MAX_DOTS, dots, draw_area, outlines
+from sheets import make_sheets
 
 OUTPUT_DIR = Path("output")
 
@@ -86,11 +88,18 @@ def main():
     print(f"Натуральна величина: {wide} x {high} точок, {DPI} на дюйм")
     result = OUTPUT_DIR / "4_full_size.png"
     if wide * high > MAX_DOTS:
-        print("Для одного файлу завелика: малюватиму одразу аркушами (етап 5)")
+        print("Для одного файлу завелика, тому малюю одразу аркушами")
         result.unlink(missing_ok=True)   # щоб не лишився файл від іншого розміру
     else:
         Image.fromarray(draw_area(figures, 0, 0, width_cm, height_cm)).save(result, dpi=(DPI, DPI))
         print(f"Збережено: {result}")
+
+    # Своя папка для кожного малюнка й розміру, щоб аркуші не перемішалися
+    folder = OUTPUT_DIR / f"5_arkushi_{path.stem}_{width_cm:g}x{height_cm:g}"
+    folder.mkdir(exist_ok=True)
+    for number, total, _, page in make_sheets(figures, width_cm, height_cm):
+        page.save(folder / f"arkush_{number:02}.png", dpi=(DPI, DPI))
+    print(f"Аркушів A4: {total}, у папці {folder}")
 
 
 if __name__ == "__main__":
