@@ -228,7 +228,8 @@ def figures_from_description(path, width, height, scale):
     colors, flow = fill, scene.get("flow")
     leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
              if i["type"] == "branch" and i.get("color") in colors]
-    smallest = max(gap, .33 * scale)
+    # fill_min - найменший проміжок (см), який ще варто закривати листком
+    smallest = max(gap, scene.get("fill_min", .33) * scale)
     for _ in range(3000):
         depth = cv2.distanceTransform(np.pad(1 - busy, 1), cv2.DIST_L2, 5)[1:-1, 1:-1]
         _, r, _, (x, y) = cv2.minMaxLoc(depth)
@@ -262,6 +263,6 @@ def figures_from_description(path, width, height, scale):
         cv2.circle(busy, (x, y), max(1, int(r * .5)), 1, -1)
 
     # Підганяємо фігури одна до одної, щоб лишився тільки вузький шов
-    result, old = fit_together(result, reach=max(gap * 1.5, size * .008), gap=round(gap),
+    result, old = fit_together(result, reach=max(gap * 1.5, size * scene.get("reach", .008)), gap=round(gap),
                                min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0022)
     return result, [palette[i] for i in old], [names[i] for i in old]
