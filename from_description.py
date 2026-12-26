@@ -149,10 +149,14 @@ def figures_from_description(path, width, height, scale):
             for angle in np.arange(0, math.pi, math.pi / 12):
                 points = leaf(x - half * math.cos(angle), y - half * math.sin(angle),
                               2 * half, wide, angle)
-                flat = np.zeros((height, width), np.uint8)
-                cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1)
+                # рахуємо лише у віконці навколо листка - так набагато швидше
+                corner = np.maximum(np.round(points).astype(np.int32), 0)
+                x0, y0 = corner.min(0)
+                x1, y1 = np.minimum(corner.max(0) + 1, (width, height))
+                flat = np.zeros((y1 - y0, x1 - x0), np.uint8)
+                cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1, offset=(-int(x0), -int(y0)))
                 total = np.count_nonzero(flat)
-                free = np.count_nonzero(flat & (1 - busy))
+                free = np.count_nonzero(flat & (1 - busy[y0:y1, x0:x1]))
                 # хочемо якнайбільший листок, але щоб він майже весь поміщався
                 if free > .8 * total and free * (free / total) ** 3 > best_score:
                     best, best_score = points, free * (free / total) ** 3

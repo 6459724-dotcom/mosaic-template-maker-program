@@ -1,4 +1,4 @@
-"""Шаблон мозаїки. Готові етапи 2 (обрізання) і 3 (фігури та шви).
+"""Шаблон мозаїки. Готові етапи 2 (обрізання), 3 (фігури та шви) і 4 (натуральна величина).
 
 Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
 За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 from figures import SMALL_CM, TILE_CM, canvas, draw, measure
 from from_description import figures_from_description
 from from_image import figures_from_image
+from full_size import DPI, MAX_DOTS, dots, draw_area, outlines
 
 OUTPUT_DIR = Path("output")
 
@@ -79,6 +80,17 @@ def main():
     print(f"Більші за плитку {TILE_CM} см: {len(big)}")
     print(f"Дуже дрібні, вужчі за {SMALL_CM} см: {len(small)}")
     print(f"Збережено: {result}")
+
+    figures = outlines(figure_map, palette, scale)
+    wide, high = dots(width_cm), dots(height_cm)
+    print(f"Натуральна величина: {wide} x {high} точок, {DPI} на дюйм")
+    result = OUTPUT_DIR / "4_full_size.png"
+    if wide * high > MAX_DOTS:
+        print("Для одного файлу завелика: малюватиму одразу аркушами (етап 5)")
+        result.unlink(missing_ok=True)   # щоб не лишився файл від іншого розміру
+    else:
+        Image.fromarray(draw_area(figures, 0, 0, width_cm, height_cm)).save(result, dpi=(DPI, DPI))
+        print(f"Збережено: {result}")
 
 
 if __name__ == "__main__":
