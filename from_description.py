@@ -97,12 +97,12 @@ KINDS = {"flower": flower, "branch": branch, "berries": berries}
 
 
 def figures_from_description(path, width, height, scale):
-    """Повертає карту фігур і палітру."""
+    """Повертає карту фігур, палітру і назви кольорів."""
     with open(path, encoding="utf-8") as f:
         scene = json.load(f)
     rng = np.random.default_rng(scene.get("seed", 1))
     size, gap = min(width, height), max(3, GROUT_CM * scale)
-    result, palette = np.zeros((height, width), np.int32), [(0, 0, 0)]
+    result, palette, names = np.zeros((height, width), np.int32), [(0, 0, 0)], ["затирка"]
     brush = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * round(gap) + 1,) * 2)
     busy = np.zeros((height, width), np.uint8)      # фігури разом зі швом навколо
 
@@ -124,6 +124,7 @@ def figures_from_description(path, width, height, scale):
         result[mask > 0] = len(palette)
         tone = rng.uniform(-7, 7)                   # плитка трохи різна за відтінком
         palette.append(tuple(np.clip(np.array(COLORS[color]) + tone, 0, 255)))
+        names.append(str(color))
         busy[cv2.dilate(mask, brush) > 0] = 1
         return True
 
@@ -168,4 +169,4 @@ def figures_from_description(path, width, height, scale):
     # Підганяємо фігури одна до одної, щоб лишився тільки вузький шов
     result, old = fit_together(result, reach=max(gap * 1.5, size * .008), gap=round(gap),
                                min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0022)
-    return result, [palette[i] for i in old]
+    return result, [palette[i] for i in old], [names[i] for i in old]

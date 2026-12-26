@@ -1,5 +1,5 @@
 """Шаблон мозаїки. Готові етапи 2 (обрізання), 3 (фігури та шви),
-4 (натуральна величина), 5 (аркуші A4) і 6 (один PDF).
+4 (натуральна величина), 5 (аркуші A4), 6 (один PDF) і 7 (що купити).
 
 Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
 За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
@@ -17,6 +17,7 @@ from from_image import figures_from_image
 from full_size import DPI, MAX_DOTS, dots, draw_area, outlines
 from make_pdf import first_page, save_pdf
 from sheets import make_sheets, plan
+from shopping import count_colors, shopping_page
 
 OUTPUT_DIR = Path("output")
 
@@ -59,7 +60,7 @@ def main():
 
     if path.suffix.lower() == ".json":
         try:
-            figure_map, palette = figures_from_description(path, width, height, scale)
+            figure_map, palette, names = figures_from_description(path, width, height, scale)
         except (ValueError, KeyError) as error:
             sys.exit(f"Помилка в описі {path}: {error}")
     else:
@@ -73,6 +74,7 @@ def main():
         rgb = cv2.resize(np.array(img), (width, height),
                          interpolation=cv2.INTER_AREA if smaller else cv2.INTER_CUBIC)
         figure_map, palette = figures_from_image(rgb, scale)
+        names = None
 
     result = OUTPUT_DIR / "3_figures.png"
     Image.fromarray(draw(figure_map, palette)).save(result)
@@ -97,11 +99,14 @@ def main():
 
     _, _, cols, rows = plan(width_cm, height_cm)
 
+    colors, grout = count_colors(figure_map, palette, names, scale)
+
     def pages():
         preview = Image.fromarray(draw(figure_map, palette))
         yield first_page(preview, width_cm, height_cm, len(sizes), cols * rows)
         for _, _, _, page in make_sheets(figures, width_cm, height_cm):
             yield page
+        yield shopping_page(colors, grout)
 
     result = OUTPUT_DIR / f"shablon_{path.stem}_{width_cm:g}x{height_cm:g}.pdf"
     try:
@@ -109,6 +114,7 @@ def main():
     except PermissionError:
         sys.exit(f"Не можу записати {result}. Закрий цей файл в інших програмах і спробуй ще раз.")
     print(f"Аркушів A4: {cols * rows}")
+    print(f"Кольорів плитки: {len(colors)}")
     print(f"Готовий PDF: {result}, сторінок: {count}")
 
 
