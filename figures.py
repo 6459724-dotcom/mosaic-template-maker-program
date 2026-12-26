@@ -31,9 +31,10 @@ def straighten(mask, tolerance):
     return shape - 6 if len(shape) >= 3 else None
 
 
-def fit_together(found, reach, gap, min_area, tolerance):
+def fit_together(found, reach, gap, min_area, tolerance, keep_parts=False):
     """Щільна укладка: фігури ростуть назустріч одна одній (не далі reach),
     між ними лишається рівний шов gap, краї стають прямими.
+    keep_parts: якщо шов розрізав фігуру на частини, кожна стає окремим шматком.
     Повертає нову карту і список старих номерів: old[новий номер] = старий."""
     away = cv2.distanceTransform((found == 0).astype(np.uint8), cv2.DIST_L2, 5)
     grown = fill_gaps(found, found > 0)
@@ -45,10 +46,15 @@ def fit_together(found, reach, gap, min_area, tolerance):
     grown[cv2.dilate(edge, np.ones((gap, gap), np.uint8)) > 0] = 0
 
     result, old = np.zeros(grown.shape, np.int32), [0]
-    for i in np.unique(grown):
+    pieces = []
+    for i in np.unique(grown)[np.unique(grown) > 0]:
         mask = grown == i
-        if i == 0 or mask.sum() < min_area:
-            continue
+        if keep_parts:
+            count, marks, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)
+            pieces += [(i, marks == k) for k in range(1, count) if stats[k, cv2.CC_STAT_AREA] >= min_area]
+        elif mask.sum() >= min_area:
+            pieces.append((i, mask))
+    for i, mask in pieces:
         shape = straighten(mask, tolerance)
         if shape is None:
             continue

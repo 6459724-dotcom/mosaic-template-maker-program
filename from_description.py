@@ -12,6 +12,7 @@ import numpy as np
 
 from figures import GROUT_CM, LONG_SIDE, fit_together
 from patterns import outline, split_area
+from pieces import fill_gaps
 
 COLORS = {
     "білий": (243, 241, 236), "жовтий": (240, 200, 70), "вохра": (222, 170, 95),
@@ -20,7 +21,8 @@ COLORS = {
     "блакитний": (140, 180, 205), "синій": (55, 105, 135), "темно-зелений": (45, 95, 95),
     "темно-синій": (32, 52, 88), "бірюзовий": (85, 165, 170), "світло-блакитний": (190, 215, 225),
     "червоний": (190, 65, 50), "теракотовий": (200, 115, 80), "коричневий": (120, 82, 60),
-    "бежевий": (225, 208, 180), "сірий": (150, 152, 155), "чорний": (30, 30, 32),
+    "бежевий": (225, 208, 180), "кремовий": (238, 229, 212), "бузковий": (188, 168, 205),
+    "світло-жовтий": (245, 226, 130), "темно-рожевий": (205, 145, 150), "сірий": (150, 152, 155), "чорний": (30, 30, 32),
 }
 
 
@@ -56,7 +58,14 @@ def flower(item, x, y, size, gap, rng):
     heart = r * item.get("heart", .26)
     color, middle = item.get("color", "білий"), item.get("center", "жовтий")
     small = heart * .36
-    if small * 2 > 5 * gap:       # велика серединка складається з камінців
+    if "seeds" in item:           # серединка соняшника: багато камінців, seeds - їхній розмір
+        grain = item["seeds"] * size / 2
+        cell, tones = 2 * grain + gap, middle if isinstance(middle, list) else [middle]
+        spots = [((i + (j % 2) / 2) * cell, j * cell * .87) for i in range(-9, 10) for j in range(-9, 10)]
+        for px, py in sorted(spots, key=lambda q: math.hypot(*q)):
+            if math.hypot(px, py) < heart - grain * .3:
+                yield pebble(x + px, y + py, grain, rng), str(rng.choice(tones))
+    elif small * 2 > 5 * gap:       # велика серединка складається з камінців
         yield pebble(x, y, small - gap / 2, rng), middle
         for i in range(6):
             a = 6.283 * i / 6
@@ -73,7 +82,8 @@ def flower(item, x, y, size, gap, rng):
             start, tail = heart + gap, max(gap, wide * .36)
             outline = [(start, tail / 2), (r * .60, wide / 2), (r * .84, wide * .36), (length, wide * .06),
                        (r * .86, -wide * .32), (r * .62, -wide / 2), (start, -tail / 2)]
-            yield turn(outline, x, y, turn_by + i * step), color
+            yield turn(outline, x, y, turn_by + i * step), \
+                color[i % len(color)] if isinstance(color, list) else color
             continue
         start = heart + gap
         # ширина біля серединки і в найширшому місці, з відступом на шов
@@ -134,12 +144,14 @@ def plumes(item):
         root = item.get("root", .45)
         half = item["width"] / 2 * np.where(q < .62, root + (1 - root) * np.sin(q / .62 * math.pi / 2),
                                             np.maximum(0, np.cos((q - .62) / .38 * math.pi / 2)) ** .8)
+        if item.get("blunt"):            # стебло: однакова ширина, прямі зрізи
+            half = np.full(61, item["width"] / 2)
         cuts = np.linspace(0, 60, split + 1).astype(int)
         for part in range(split):
             lo, hi = cuts[part], cuts[part + 1]
             left = line[lo:hi + 1] + normal[lo:hi + 1] * half[lo:hi + 1, None]
             right = line[lo:hi + 1] - normal[lo:hi + 1] * half[lo:hi + 1, None]
-            if part < split - 1:        # кінець шматка гострий, як у листка
+            if part < split - 1 and not item.get("blunt"):        # кінець шматка гострий, як у листка
                 tip = line[min(60, hi + 4)][None]
                 yield np.concatenate([left, tip, right[::-1]]), (i, part)
             else:
@@ -166,7 +178,33 @@ def sprig(item, x, y, size, gap, rng):
     yield lance(x, y, steps[-1] * 2.1, steps[-1] * .85, direction, rng), color
 
 
-KINDS = {"sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
+def spike(item, x, y, size, gap, rng):
+    """Колосок люпину: верхівка в точці x, y, донизу ряди дзвіночків стають ширші."""
+    length, rows = item["size"] * size, item.get("rows", 6)
+    down = math.radians(item.get("angle", 90))
+    colors = item["color"] if isinstance(item["color"], list) else [item["color"]]
+    step = length / (rows + .6)
+    for i in range(rows):
+        count = min(1 + i, item.get("across", 4))
+        cx, cy = x + i * step * math.cos(down), y + i * step * math.sin(down)
+        long = step * (1.5 if i else 1.25)
+        for k in range(count):
+            place = k - (count - 1) / 2
+            a = down - place * math.radians(27)
+            side = place * step * .20
+            wide = step * .82
+            bell = [(0, wide * .16), (long * .55, wide * .30), (long * .92, wide * .5), (long, 0),
+                    (long * .92, -wide * .5), (long * .55, -wide * .30), (0, -wide * .16)]
+            yield turn(bell, cx + side * math.sin(down), cy - side * math.cos(down), a), colors[(i + k) % len(colors)]
+
+
+def single(item, x, y, size, gap, rng):
+    """Один довгий листок від точки x, y."""
+    long = item["size"] * size
+    yield lance(x, y, long, long * item.get("wide", .27), math.radians(item.get("angle", 0)), rng), item["color"]
+
+
+KINDS = {"spike": spike, "leaf": single, "sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
 
 
 def figures_from_description(path, width, height, scale):
@@ -252,10 +290,21 @@ def figures_from_description(path, width, height, scale):
     fill = scene.get("fill", ["м'ятний", "сіро-блакитний", "зелений"])
     if isinstance(fill, dict):
         piece = max(fill.get("piece", .07) * size, 1.0 * scale)
-        for part, tone in split_area(result == 0, fill, 0, 0, size, 0, False, piece):
+        free = result == 0
+        if "around" in fill:     # around (см): тло не лізе у вузькі щілини між пелюстками
+            space = cv2.distanceTransform(free.astype(np.uint8), cv2.DIST_L2, 5)
+            grown = fill_gaps(result, result > 0)
+            result = np.where(space <= .25 * scale, grown, result).astype(np.int32)
+            wide = 2 * round(fill["around"] * scale / 2) + 1
+            tool = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))
+            free = cv2.morphologyEx((result == 0).astype(np.uint8), cv2.MORPH_OPEN, tool) > 0
+        for part, tone in split_area(free, fill, 0, 0, size, 0, False, piece):
+            if "around" in fill and part.sum() < 1.3 * scale ** 2:
+                continue             # крихти тла лишаємо під затирку
             take(part, fill["color"][tone % len(fill["color"])])
         result, old = fit_together(result, reach=gap, gap=round(gap),
-                                   min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0016)
+                                   min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0016,
+                                   keep_parts="around" in fill)
         return result, [palette[i] for i in old], [names[i] for i in old]
 
     # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
