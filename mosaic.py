@@ -4,6 +4,7 @@
 Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
 За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
 """
+import json
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from PIL import Image, ImageOps
 
 from blanks import blanks_pages, make_piles
 from figures import SMALL_CM, TILE_CM, canvas, draw, measure
+from flow import GROUT, flow_figures
 from from_description import figures_from_description
 from from_image import figures_from_image
 from full_size import DPI, MAX_DOTS, dots, draw_area, outlines
@@ -59,9 +61,15 @@ def main():
     width, height, scale = canvas(width_cm, height_cm)
     OUTPUT_DIR.mkdir(exist_ok=True)
 
+    flowing = False
     if path.suffix.lower() == ".json":
         try:
-            figure_map, palette, names, kinds = figures_from_description(path, width, height, scale)
+            scene = json.loads(path.read_text(encoding="utf-8"))
+            flowing = scene.get("style") == "flow"
+            if flowing:
+                figure_map, palette, names, kinds = flow_figures(scene, width, height, scale)
+            else:
+                figure_map, palette, names, kinds = figures_from_description(path, width, height, scale)
         except (ValueError, KeyError) as error:
             sys.exit(f"Помилка в описі {path}: {error}")
     else:
@@ -87,7 +95,13 @@ def main():
     print(f"Дуже дрібні, вужчі за {SMALL_CM} см: {len(small)}")
     print(f"Збережено: {result}")
 
-    figures = outlines(figure_map, palette, scale)
+    figures = outlines(figure_map, palette, scale, .6 if flowing else 2.0)
+    if flowing and dots(width_cm) * dots(height_cm) <= MAX_DOTS:     # два файли: кольоровий і контурний
+        white = [(shapes, (255, 255, 255)) for shapes, _ in figures]
+        for word, shown, grout_color in (("kolir", figures, GROUT), ("kontur", white, (0, 0, 0))):
+            result = OUTPUT_DIR / f"{path.stem}_{word}_{width_cm:g}x{height_cm:g}.png"
+            Image.fromarray(draw_area(shown, 0, 0, width_cm, height_cm, grout_color)).save(result, dpi=(DPI, DPI))
+            print(f"Збережено: {result}")
     wide, high = dots(width_cm), dots(height_cm)
     print(f"Натуральна величина: {wide} x {high} точок, {DPI} на дюйм")
     result = OUTPUT_DIR / "4_full_size.png"
