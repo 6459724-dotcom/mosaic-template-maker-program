@@ -22,7 +22,7 @@ COLORS = {
     "темно-синій": (32, 52, 88), "бірюзовий": (85, 165, 170), "світло-блакитний": (190, 215, 225),
     "червоний": (190, 65, 50), "теракотовий": (200, 115, 80), "коричневий": (120, 82, 60),
     "бежевий": (225, 208, 180), "кремовий": (238, 229, 212), "бузковий": (188, 168, 205),
-    "світло-жовтий": (245, 226, 130), "темно-рожевий": (205, 145, 150), "сірий": (150, 152, 155), "бордовий": (128, 48, 42), "сизий": (104, 124, 142), "чорний": (30, 30, 32),
+    "світло-жовтий": (245, 226, 130), "темно-рожевий": (205, 145, 150), "сірий": (150, 152, 155), "бордовий": (128, 48, 42), "вохра світла": (226, 194, 146), "сизий": (104, 124, 142), "чорний": (30, 30, 32),
 }
 
 
@@ -166,12 +166,14 @@ def plumes(item):
                                             np.maximum(0, np.cos((q - .62) / .38 * math.pi / 2)) ** .8)
         if item.get("blunt"):            # стебло: однакова ширина, прямі зрізи
             half = np.full(61, item["width"] / 2)
-        cuts = np.linspace(0, 60, split + 1).astype(int)
+        # cuts - де розрізати перо (частки довжини); без них частини однакові
+        cuts = np.round(np.array([0, *item["cuts"], 1]) * 60).astype(int) if "cuts" in item \
+            else np.linspace(0, 60, split + 1).astype(int)
         for part in range(split):
             lo, hi = cuts[part], cuts[part + 1]
             left = line[lo:hi + 1] + normal[lo:hi + 1] * half[lo:hi + 1, None]
             right = line[lo:hi + 1] - normal[lo:hi + 1] * half[lo:hi + 1, None]
-            if part < split - 1 and not item.get("blunt"):        # кінець шматка гострий, як у листка
+            if part < split - 1 and not item.get("blunt") and not item.get("flat"):        # кінець шматка гострий, як у листка
                 tip = line[min(60, hi + 4)][None]
                 yield np.concatenate([left, tip, right[::-1]]), (i, part)
             else:
@@ -296,7 +298,11 @@ def figures_from_description(path, width, height, scale):
             return
         piece = max(item.get("piece", .06) * size, 1.0 * scale)     # не дрібніше 1 см
         for part, tone in split_area(mask, item, x, y, unit, angle, flip, piece):
-            take(part, colors[tone % len(colors)])
+            color = colors[tone % len(colors)]
+            for spot, chance in item.get("spots", []):       # випадкові цятки іншого кольору
+                if rng.random() < chance:
+                    color = spot
+            take(part, color)
 
     parts = scene.get("parts", {})
     for item in scene["items"]:
