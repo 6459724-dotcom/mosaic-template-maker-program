@@ -64,15 +64,15 @@ def flower(item, x, y, size, gap, rng):
         spots = [((i + (j % 2) / 2) * cell, j * cell * .87) for i in range(-9, 10) for j in range(-9, 10)]
         for px, py in sorted(spots, key=lambda q: math.hypot(*q)):
             if math.hypot(px, py) < heart - grain * .3:
-                yield pebble(x + px, y + py, grain, rng), str(rng.choice(tones))
+                yield pebble(x + px, y + py, grain, rng), str(rng.choice(tones)), "Камінці серединки"
     elif small * 2 > 5 * gap:       # велика серединка складається з камінців
-        yield pebble(x, y, small - gap / 2, rng), middle
+        yield pebble(x, y, small - gap / 2, rng), middle, "Камінці серединки"
         for i in range(6):
             a = 6.283 * i / 6
             yield pebble(x + 2 * small * math.cos(a) * .92, y + 2 * small * math.sin(a) * .92,
-                         small - gap / 2, rng), middle
+                         small - gap / 2, rng), middle, "Камінці серединки"
     else:
-        yield pebble(x, y, heart, rng, 8), middle
+        yield pebble(x, y, heart, rng, 8), middle, "Серединка"
     step = 6.283 / n
     turn_by = math.radians(item.get("angle", 0))
     for i in range(n):
@@ -101,7 +101,7 @@ def cone(item, x, y, size, gap, rng):
     turn_by, r = math.radians(item.get("angle", 0)), wide / 2
     dome = r * item.get("heart", .44)
     hat = [(dome * math.cos(a), -dome * .85 * math.sin(a)) for a in np.linspace(0, math.pi, 7)]
-    yield turn(hat, x, y, turn_by), item.get("center", "вохра")
+    yield turn(hat, x, y, turn_by), item.get("center", "вохра"), "Серединка"
     spread = math.radians(item.get("spread", 150))
     step = spread / (n - 1)
     for i in range(n):
@@ -227,17 +227,21 @@ def single(item, x, y, size, gap, rng):
 KINDS = {"cone": cone, "spike": spike, "leaf": single, "sprig": sprig, "flower": flower, "branch": branch, "berries": berries}
 
 
+PIECES = {"flower": "Пелюстки", "cone": "Пелюстки", "berries": "Ягоди", "spike": "Дзвіночки"}
+
+
 def figures_from_description(path, width, height, scale):
-    """Повертає карту фігур, палітру і назви кольорів."""
+    """Повертає карту фігур, палітру, назви кольорів і види шматків."""
     with open(path, encoding="utf-8") as f:
         scene = json.load(f)
     rng = np.random.default_rng(scene.get("seed", 1))
     size, gap = min(width, height), max(3, GROUT_CM * scale)
     result, palette, names = np.zeros((height, width), np.int32), [(0, 0, 0)], ["затирка"]
+    kinds = ["затирка"]                             # вид кожного шматка, для сторінки «Заготовки»
     brush = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * round(gap) + 1,) * 2)
     busy = np.zeros((height, width), np.uint8)      # фігури разом зі швом навколо
 
-    def put(points, color, keep):
+    def put(points, color, keep, kind="Листки"):
         """Кладе фігуру; якщо від неї лишається замало місця - пропускає."""
         flat = np.zeros((height, width), np.uint8)
         cv2.fillPoly(flat, [np.round(points).astype(np.int32)], 1)
@@ -256,15 +260,17 @@ def figures_from_description(path, width, height, scale):
         tone = rng.uniform(-7, 7)                   # плитка трохи різна за відтінком
         palette.append(tuple(np.clip(np.array(COLORS[color]) + tone, 0, 255)))
         names.append(str(color))
+        kinds.append(kind)
         busy[cv2.dilate(mask, brush) > 0] = 1
         return True
 
-    def take(mask, color):
+    def take(mask, color, kind="Шматки"):
         """Записує готовий шматок без відступу: шов потім виріже fit_together."""
         result[mask] = len(palette)
         tone = rng.uniform(-7, 7)
         palette.append(tuple(np.clip(np.array(COLORS[color]) + tone, 0, 255)))
         names.append(str(color))
+        kinds.append(kind)
         busy[cv2.dilate(mask.astype(np.uint8), brush) > 0] = 1
 
     def place(item, x, y, unit, angle, flip):
@@ -276,7 +282,8 @@ def figures_from_description(path, width, height, scale):
                 color = colors[part % len(colors)] if isinstance(colors, list) else colors
                 if isinstance(color, list):
                     color = color[number % len(color)]
-                put(turn(points * (-1 if flip else 1, 1) * unit, x, y, angle), color, item.get("keep", .3))
+                put(turn(points * (-1 if flip else 1, 1) * unit, x, y, angle), color, item.get("keep", .3),
+                    "Стебла" if item.get("blunt") else "Смужки")
             return
         points = outline(item) * (-1 if flip else 1, 1)
         flat = np.zeros((height, width), np.uint8)
@@ -295,8 +302,8 @@ def figures_from_description(path, width, height, scale):
     for item in scene["items"]:
         x, y = item["x"] * width, item["y"] * height
         if item["type"] in KINDS:
-            for points, color in KINDS[item["type"]](item, x, y, size, gap, rng):
-                put(points, color, keep=.45)
+            for points, color, *kind in KINDS[item["type"]](item, x, y, size, gap, rng):
+                put(points, color, .45, kind[0] if kind else PIECES.get(item["type"], "Листки"))
             continue
         # part - предмет із кількох деталей, описаних у "parts"
         details = parts[item["name"]] if item["type"] == "part" else [item]
@@ -372,11 +379,11 @@ def figures_from_description(path, width, height, scale):
                 continue             # крихти тла лишаємо під затирку
             if ground and cv2.distanceTransform(np.pad(part.astype(np.uint8), 1), cv2.DIST_L2, 5).max() < .55 * scale:
                 continue             # надто вузьке, щоб відколоти
-            take(part, fill["color"][tone % len(fill["color"])])
+            take(part, fill["color"][tone % len(fill["color"])], "Шматки тла")
         result, old = fit_together(result, reach=gap, gap=round(gap),
                                    min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0016,
                                    keep_parts="around" in fill)
-        return result, [palette[i] for i in old], [names[i] for i in old]
+        return result, [palette[i] for i in old], [names[i] for i in old], [kinds[i] for i in old]
 
     # fill_min - найменший проміжок (см), який ще варто закривати листком
     leafage(fill, max(gap, scene.get("fill_min", .33) * scale))
@@ -384,4 +391,4 @@ def figures_from_description(path, width, height, scale):
     # Підганяємо фігури одна до одної, щоб лишився тільки вузький шов
     result, old = fit_together(result, reach=max(gap * 1.5, size * scene.get("reach", .008)), gap=round(gap),
                                min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0022)
-    return result, [palette[i] for i in old], [names[i] for i in old]
+    return result, [palette[i] for i in old], [names[i] for i in old], [kinds[i] for i in old]

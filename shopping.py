@@ -81,7 +81,7 @@ def count_colors(figure_map, palette, names, scale):
         color = tuple(int(round(c)) for c in color)
         need = area * (1 + RESERVE)
         rows.append({"color": color, "name": str(g) if names else nearest_name(color),
-                     "pieces": len(members), "area": area, "need": need,
+                     "pieces": len(members), "members": members, "area": area, "need": need,
                      "tiles": math.ceil(need / TILE_CM ** 2)})
     rows.sort(key=lambda r: -r["area"])
     for r in rows:   # два схожі відтінки не повинні мати однакову назву

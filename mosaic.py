@@ -1,5 +1,5 @@
 """Шаблон мозаїки. Готові етапи 2 (обрізання), 3 (фігури та шви),
-4 (натуральна величина), 5 (аркуші A4), 6 (один PDF) і 7 (що купити).
+4 (натуральна величина), 5 (аркуші A4), 6 (один PDF), 7 (що купити) і сторінка «Заготовки».
 
 Із зображення:  python mosaic.py romashky.jpg 30        (30 x 30 см)
 За описом:      python mosaic.py opys_kvity.json 60 40  (ширина 60, висота 40 см)
@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from blanks import blanks_pages, make_piles
 from figures import SMALL_CM, TILE_CM, canvas, draw, measure
 from from_description import figures_from_description
 from from_image import figures_from_image
@@ -60,7 +61,7 @@ def main():
 
     if path.suffix.lower() == ".json":
         try:
-            figure_map, palette, names = figures_from_description(path, width, height, scale)
+            figure_map, palette, names, kinds = figures_from_description(path, width, height, scale)
         except (ValueError, KeyError) as error:
             sys.exit(f"Помилка в описі {path}: {error}")
     else:
@@ -74,7 +75,7 @@ def main():
         rgb = cv2.resize(np.array(img), (width, height),
                          interpolation=cv2.INTER_AREA if smaller else cv2.INTER_CUBIC)
         figure_map, palette = figures_from_image(rgb, scale)
-        names = None
+        names = kinds = None
 
     result = OUTPUT_DIR / "3_figures.png"
     Image.fromarray(draw(figure_map, palette)).save(result)
@@ -107,6 +108,7 @@ def main():
         for _, _, _, page in make_sheets(figures, width_cm, height_cm):
             yield page
         yield shopping_page(colors, grout)
+        yield from blanks_pages(make_piles(colors, figures, [s[0] for s in sizes], kinds))
 
     result = OUTPUT_DIR / f"shablon_{path.stem}_{width_cm:g}x{height_cm:g}.pdf"
     try:
