@@ -1,4 +1,4 @@
-"""Шлях 2: складає малюнок за описом - файлом .json зі списком квітів, гілок і ягід.
+"""Шлях 2: складає малюнок за описом - файлом .json зі списком рослин і будь-яких предметів.
 
 x, y - місце від 0 до 1 (0 = ліво/верх, 1 = право/низ).
 Розміри - частка від коротшої сторони, тому малюнок підлаштовується під ділянку.
@@ -11,12 +11,16 @@ import cv2
 import numpy as np
 
 from figures import GROUT_CM, LONG_SIDE, fit_together
+from patterns import outline, split_area
 
 COLORS = {
     "білий": (243, 241, 236), "жовтий": (240, 200, 70), "вохра": (222, 170, 95),
     "рожевий": (236, 208, 198), "помаранчевий": (238, 168, 95), "лайм": (218, 222, 120),
     "м'ятний": (150, 190, 175), "зелений": (110, 155, 130), "сіро-блакитний": (170, 195, 202),
     "блакитний": (140, 180, 205), "синій": (55, 105, 135), "темно-зелений": (45, 95, 95),
+    "темно-синій": (32, 52, 88), "бірюзовий": (85, 165, 170), "світло-блакитний": (190, 215, 225),
+    "червоний": (190, 65, 50), "теракотовий": (200, 115, 80), "коричневий": (120, 82, 60),
+    "бежевий": (225, 208, 180), "сірий": (150, 152, 155), "чорний": (30, 30, 32),
 }
 
 
@@ -80,7 +84,9 @@ def branch(item, x, y, size, gap, rng):
             yield leaf(x + ox, y + oy, long, step * .78, a), color
         x, y = x + step * math.cos(direction), y + step * math.sin(direction)
         direction += bend / pairs
-    yield leaf(x, y, step * 1.7, step * .75, direction), color
+    back = item.get("tip", 0) * step        # наскільки верхній листок присунути до гілки
+    yield leaf(x - back * math.cos(direction), y - back * math.sin(direction),
+               step * 1.7, step * .75, direction), color
 
 
 def berries(item, x, y, size, gap, rng):
@@ -128,14 +134,57 @@ def figures_from_description(path, width, height, scale):
         busy[cv2.dilate(mask, brush) > 0] = 1
         return True
 
+    def take(mask, color):
+        """Записує готовий шматок без відступу: шов потім виріже fit_together."""
+        result[mask] = len(palette)
+        tone = rng.uniform(-7, 7)
+        palette.append(tuple(np.clip(np.array(COLORS[color]) + tone, 0, 255)))
+        names.append(str(color))
+        busy[cv2.dilate(mask.astype(np.uint8), brush) > 0] = 1
+
+    def place(item, x, y, unit, angle, flip):
+        """Предмет, заданий контуром: shape - один шматок, area - поділений на шматки."""
+        points = outline(item) * (-1 if flip else 1, 1)
+        flat = np.zeros((height, width), np.uint8)
+        cv2.fillPoly(flat, [np.round(turn(points * unit, x, y, angle)).astype(np.int32)], 1)
+        mask = (flat > 0) & (result == 0)
+        colors = item["color"] if isinstance(item["color"], list) else [item["color"]]
+        if item["type"] == "shape":
+            if mask.any():
+                take(mask, colors[0])
+            return
+        piece = max(item.get("piece", .06) * size, 1.0 * scale)     # не дрібніше 1 см
+        for part, tone in split_area(mask, item, x, y, unit, angle, flip, piece):
+            take(part, colors[tone % len(colors)])
+
+    parts = scene.get("parts", {})
     for item in scene["items"]:
-        shapes = KINDS[item["type"]](item, item["x"] * width, item["y"] * height, size, gap, rng)
-        for points, color in shapes:
-            put(points, color, keep=.45)
+        x, y = item["x"] * width, item["y"] * height
+        if item["type"] in KINDS:
+            for points, color in KINDS[item["type"]](item, x, y, size, gap, rng):
+                put(points, color, keep=.45)
+            continue
+        # part - предмет із кількох деталей, описаних у "parts"
+        details = parts[item["name"]] if item["type"] == "part" else [item]
+        for detail in details:
+            detail = {**detail, **item.get("change", {}).get(detail.get("id"), {})}
+            if item["type"] == "part" and "piece" in detail:
+                detail["piece"] = detail["piece"] * item["size"]
+            place(detail, x, y, item["size"] * size, math.radians(item.get("angle", 0)), item.get("flip", False))
+
+    # Тло візерунком: хвилі, ряди, неправильні шматки
+    fill = scene.get("fill", ["м'ятний", "сіро-блакитний", "зелений"])
+    if isinstance(fill, dict):
+        piece = max(fill.get("piece", .07) * size, 1.0 * scale)
+        for part, tone in split_area(result == 0, fill, 0, 0, size, 0, False, piece):
+            take(part, fill["color"][tone % len(fill["color"])])
+        result, old = fit_together(result, reach=gap, gap=round(gap),
+                                   min_area=(.5 * scale) ** 2, tolerance=LONG_SIDE * .0016)
+        return result, [palette[i] for i in old], [names[i] for i in old]
 
     # Порожні місця заповнюємо тільки листками. Колір - як у найближчої гілки,
     # щоб листки збиралися в групи, а не рябіли.
-    colors = scene.get("fill", ["м'ятний", "сіро-блакитний", "зелений"])
+    colors = fill
     leafy = [(i["x"] * width, i["y"] * height, i["color"]) for i in scene["items"]
              if i["type"] == "branch" and i.get("color") in colors]
     smallest = max(gap, .33 * scale)
